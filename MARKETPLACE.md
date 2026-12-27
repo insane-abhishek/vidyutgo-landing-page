@@ -14,4 +14,12 @@ The phone session, operator names, station counts, uptime, savings and pricing w
 4. **Trust and commerce.** Limit reviews to completed reservations, add moderation and disputes. Pilot sandbox payments with server-calculated quotes, signed idempotent webhooks, refunds and host payouts after compliance review.
 5. **Hardware.** Pilot permissioned operator/OCPP integration with telemetry, metering reconciliation, safety checks and offline failure handling before any remote control.
 
-Only phase 1 is in scope for this branch.
+## Milestone 2A · Local review only
+
+This branch adds private review to phase 1. Discovery, publication and scheduling remain future work. Review is per charger, with the host's display name as context. It grants no host-wide verification.
+
+`src/pages/Account.tsx` sends `POST /api/market/listings/:id/submit`. `server/api.mjs` resolves the session, checks the host capability and updates an owned draft or rejection. `asMember` in `server/database.mjs` sets the authenticated account ID for the duration of the SQL transaction. The database role is server-only; clients have no SQL connections.
+
+`server/migrations/002_review.sql` keeps existing RLS, restricts insertable columns and assigns a fresh submission UUID on each transition to pending. Reviewers use `GET /api/market/reviews` and `POST /api/market/reviews/:submission_id`. Two narrowly scoped database functions recheck reviewer eligibility and exclude self-review. Only a matching pending attempt can be decided. A stale decision returns HTTP 409. The database stores the latest decision, reason, reviewer ID and time. There is no permanent review history: material changes clear the decision and return the listing to draft. Saving identical values preserves approval.
+
+For the complete flow and operator commands see [the README](README.md#local-review-walkthrough). `server/api.test.mjs` exercises the API and database together.

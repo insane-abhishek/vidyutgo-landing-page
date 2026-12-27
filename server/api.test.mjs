@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createApp } from "./api.mjs";
-import { openDatabase, asMember } from "./database.mjs";
+import { openDatabase, asMember, setReviewer } from "./database.mjs";
 
 test("private inventory with a disk database", async t => {
   const path = await mkdtemp(join(tmpdir(), "vidyutgo-"));
@@ -102,5 +102,82 @@ test("private inventory with a disk database", async t => {
     assert.notEqual(fresh, host);
     await call(route, 200, fresh, {}, "DELETE");
     assert.deepEqual(await call("listings", 200, fresh), []);
+  });
+  const adminLogin = { email: "reviewer@example.test", password: randomUUID() };
+  const initial = await call("signup", 200, "", { ...adminLogin, name: "Reviewer", host: false });
+  const adminProfile = await call("me", 200, initial);
+  await setReviewer(db, adminProfile.id, true);
+  await call("me", 401, initial);
+  const admin = await call("login", 200, "", adminLogin);
+  const owner = await call("login", 200, "", credentials);
+  const charger = await call("listings", 201, owner, draft);
+  const pathFor = `listings/${charger.id}`;
+  const submit = `${pathFor}/submit`;
+  const approve = { decision: "approved", reason: "Sample details complete" };
+  await t.test("no role or status escalation; only the owner can submit", async () => {
+    assert.equal(charger.status, "draft");
+    assert.deepEqual(await call("reviews", 200, admin), []);
+    await call("reviews", 401);
+    await call("signup", 400, "", { ...account, can_review: true });
+    await call("listings", 400, owner, { ...draft, status: "approved" });
+    await call(pathFor, 400, owner, { ...draft, status: "approved" }, "PUT");
+    await call(submit, 409, other, {});
+    await call(submit, 403, driver, {});
+    await call(submit, 403, admin, {});
+    await assert.rejects(setReviewer(db, profile.id, true), /non-host/);
+    await assert.rejects(asMember(db, profile.id, tx => tx.query("UPDATE profiles SET can_review=true")), { code: "42501" });
+    await assert.rejects(asMember(db, profile.id, tx => tx.query("UPDATE listings SET status='approved'")), { code: "42501" });
+  });
+  assert.equal((await call(submit, 200, owner, {})).status, "pending");
+  const [pending] = await call("reviews", 200, admin);
+  const decisionPath = `reviews/${pending.submission_id}`;
+  await t.test("locked pending details and restricted queue and decisions", async () => {
+    assert.equal(pending.host_name, "Host");
+    assert.equal(pending.email, undefined);
+    await call(submit, 409, owner, {});
+    await call(pathFor, 404, owner, { ...draft, price: 16 }, "PUT");
+    for (const user of [owner, other, driver]) {
+      await call("reviews", 403, user);
+      await call(decisionPath, 403, user, approve);
+    }
+    await asMember(db, profile.id, async tx => {
+      assert.deepEqual((await tx.query("SELECT * FROM review_queue()")).rows, []);
+      const { rows } = await tx.query("SELECT decide_review($1,'approved','self') AS result", [pending.submission_id]);
+      assert.equal(rows[0].result, null);
+    });
+    await call(decisionPath, 400, admin, { ...approve, reason: " " });
+    await call(decisionPath, 400, admin, { decision: "rejected" });
+    await call(decisionPath, 200, admin, { decision: "rejected", reason: "Correct the price" });
+    await call(decisionPath, 409, admin, approve);
+  });
+  await t.test("persist rejection, correct, resubmit and prevent stale decisions", async () => {
+    await stop();
+    await start();
+    const [rejected] = await call("listings", 200, owner);
+    assert.equal(rejected.status, "rejected");
+    assert.equal(rejected.reason, "Correct the price");
+    const corrected = await call(pathFor, 200, owner, { ...draft, price: 16 }, "PUT");
+    assert.equal(corrected.status, "draft");
+    assert.equal(corrected.reason, null);
+    await call(submit, 200, owner, {});
+    const [current] = await call("reviews", 200, admin);
+    assert.notEqual(current.submission_id, pending.submission_id);
+    await call(decisionPath, 409, admin, approve);
+    await call(`reviews/${current.submission_id}`, 200, admin, approve);
+    assert.deepEqual(await call("reviews", 200, admin), []);
+  });
+  await t.test("persist approval; no-op preserves it and material edits require new review", async () => {
+    await stop();
+    await start();
+    const [approved] = await call("listings", 200, owner);
+    assert.equal(approved.status, "approved");
+    assert.equal(approved.reason, approve.reason);
+    await call(submit, 409, owner, {});
+    assert.equal((await call(pathFor, 200, owner, { ...draft, price: 16 }, "PUT")).status, "approved");
+    const changed = await call(pathFor, 200, owner, draft, "PUT");
+    assert.equal(changed.status, "draft");
+    assert.equal(changed.reason, null);
+    await setReviewer(db, adminProfile.id, false);
+    await call("reviews", 401, admin);
   });
 });

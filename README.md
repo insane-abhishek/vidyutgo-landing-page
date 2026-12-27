@@ -4,7 +4,7 @@
 
 VidyutGo is developing a peer-to-peer EV charging marketplace. The original landing page illustrates a proposed charging experience. Network figures, savings, stations and the phone session are simulated. The account service and private host inventory use a real development database. There is no live station feed, booking service, payment system or operator integration.
 
-## Marketplace · Milestone 1
+## Marketplace · Milestone 2A
 
 Use Node.js 22.19 and npm. From the repository root, in two terminals:
 
@@ -27,7 +27,25 @@ Passwords use salted scrypt. Session tokens are random, stored as digests on the
 
 **Local development only.** Before a pilot, add HTTPS and Secure cookies, email verification, password recovery, host checks, production secrets management, backups, monitoring and a deployment security review. No Supabase project is connected. See [audit and phased roadmap](MARKETPLACE.md).
 
-`npm run test:api` starts its own isolated disk database and HTTP server, tests a driver and two hosts, then removes the test database. It covers authorization, validation, direct RLS checks, session revocation and persistence after reopening the database.
+### Local review walkthrough
+
+Development review checks a host display name and private charger details. Approval does **not** verify a person's identity, charger ownership, electrical safety or operational status. It never publishes a listing. Use fictional data only, including in reasons. Do not enter addresses or identity documents.
+
+1. Register a host, add a charger and choose **Submit for review**. Log out.
+2. Register a separate driver-only account you control for the reviewer. Record the **Account ID** on that profile. Use a unique password. Do not promote someone based on an email or display name; email ownership is unverified.
+3. Stop the API with Ctrl+C. In PowerShell, from the repository root, run:
+
+   ```powershell
+   $reviewer = Read-Host "Paste the reviewer account UUID"
+   npm.cmd run api -- grant-review $reviewer
+   npm.cmd run api
+   ```
+
+4. Log back in as that account at `/account`. The admin queue shows pending submissions only. Enter a reason (1–500 characters) for **Approve** or **Reject**. The host can read it. Use **Refresh queue** to fetch new submissions.
+5. Sign back in as the host or use **Refresh status** in a separate browser profile. A rejected listing can be resubmitted directly or edited, saved as a draft and submitted again. Editing a pending charger is locked. Removing it cancels the submission and deletes the listing. Changing any saved detail after approval requires another review.
+6. To remove reviewer access, stop the API, run `npm.cmd run api -- revoke-review $reviewer` in the same PowerShell session, then `npm.cmd run api`. Both role commands invalidate existing sessions. No administrator is seeded. Only the local machine operator can grant access; hosts are ineligible.
+
+`npm run test:api` uses an isolated disk database and HTTP server with a driver, two hosts and a reviewer. It covers authorization, validation, direct RLS checks, reviewer privileges, stale decisions, session revocation and persistence after reopening the database. `npm test` includes UI tests with mocked HTTP responses.
 
 ## Local enquiry demo
 

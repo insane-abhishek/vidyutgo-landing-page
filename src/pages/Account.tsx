@@ -4,11 +4,15 @@ import { LockKeyhole, PlugZap, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-type Profile = { name: string; can_host: boolean; can_drive: boolean };
-type Listing = {
-  id: string; title: string; city: string; site: string;
+type Profile = { id: string; name: string; can_host: boolean; can_drive: boolean; can_review: boolean };
+type Details = {
+  title: string; city: string; site: string;
   connector: string; power: number; price: number;
 };
+type Listing = Details & {
+  id: string; status: "draft" | "pending" | "approved" | "rejected"; reason: string | null;
+};
+type Submission = Details & { submission_id: string; submitted_at: string; host_name: string };
 
 async function request<T>(path: string, method = "GET", data?: object): Promise<T> {
   const res = await fetch(`/api/market/${path}`, {
@@ -34,9 +38,38 @@ const select = "h-10 w-full rounded-md border border-input bg-background px-3";
 
 const sessionChannel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("market-session");
 
+function ChargerDetails({ item }: { item: Details }) {
+  return <>
+    <h3 className="text-xl font-bold">{item.title}</h3>
+    <p className="mt-2 text-muted-foreground">{item.city} · {item.site}</p>
+    <p className="mt-4">{item.connector} · {item.power} kW · ₹{item.price.toFixed(2)}/kWh</p>
+  </>;
+}
+
+function ReviewCard({ item, busy, decide }: {
+  item: Submission;
+  busy: boolean;
+  decide: (decision: "approved" | "rejected", reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  return <article className={`${panel} min-w-0 break-words`}>
+    <p className="mb-4 text-sm text-primary">Host: {item.host_name} · {new Date(item.submitted_at).toLocaleString()}</p>
+    <ChargerDetails item={item} />
+    <label className={`${field} mt-5`}>Decision reason (visible to the host)
+      <textarea className="rounded-lg border bg-background p-3" rows={3} maxLength={500}
+        value={reason} disabled={busy} onChange={event => setReason(event.target.value)}
+        placeholder="Explain your decision without personal details." />
+    </label>
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Button disabled={busy || !reason.trim()} onClick={() => decide("approved", reason.trim())}>Approve</Button>
+      <Button disabled={busy || !reason.trim()} variant="outline" onClick={() => decide("rejected", reason.trim())}>Reject</Button>
+    </div>
+  </article>;
+}
+
 function ListingForm({ item, save, cancel, busy }: {
   item: Listing | null;
-  save: (data: Omit<Listing, "id">) => void;
+  save: (data: Details) => void;
   cancel: () => void;
   busy: boolean;
 }) {
@@ -51,6 +84,8 @@ function ListingForm({ item, save, cancel, busy }: {
   }
   return <form onSubmit={submit} className={panel}>
     <h2 className="text-2xl font-bold">{item ? "Edit charger" : "Add a charger"}</h2>
+    {item?.status === "approved" && <p className="mt-3 text-warning">Changing any detail returns this charger to draft for a new review.</p>}
+    {item?.status === "rejected" && <p className="mt-3 break-words text-warning">Reviewer feedback: {item.reason}</p>}
     <p className="mt-2 text-sm text-muted-foreground">Use a nickname and city only. Leave out street addresses and contact details.</p>
     <fieldset disabled={busy} className="mt-6 grid gap-5 sm:grid-cols-2">
       <label className={field}>Charger nickname
@@ -87,6 +122,7 @@ export default function Account() {
   const [profile, setProfile] = useState<Profile | null>();
   const [signup, setSignup] = useState(false);
   const [list, setList] = useState<Listing[]>([]);
+  const [queue, setQueue] = useState<Submission[]>([]);
   const [editing, setEditing] = useState<Listing | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -104,6 +140,7 @@ export default function Account() {
   }
   async function load() {
     const user = await request<Profile | null>("me");
+    setQueue(user?.can_review ? await request<Submission[]>("reviews") : []);
     setList(user?.can_host ? await request<Listing[]>("listings") : []);
     setProfile(user);
     setEditing(undefined);
@@ -136,7 +173,19 @@ export default function Account() {
       sessionChannel?.postMessage("changed");
     });
   }
-  function save(data: Omit<Listing, "id">) {
+  function submit(item: Listing) {
+    void run(async () => {
+      const updated = await request<Listing>(`listings/${item.id}/submit`, "POST", {});
+      setList(list.map(row => row.id === item.id ? updated : row));
+    });
+  }
+  function decide(id: string, decision: "approved" | "rejected", reason: string) {
+    void run(async () => {
+      await request(`reviews/${id}`, "POST", { decision, reason });
+      setQueue(queue.filter(row => row.submission_id !== id));
+    });
+  }
+  function save(data: Details) {
     void run(async () => {
       const result = await request<Listing>(editing ? `listings/${editing.id}` : "listings", editing ? "PUT" : "POST", data);
       setList(editing ? list.map(row => row.id === result.id ? result : row) : [result, ...list]);
@@ -160,6 +209,7 @@ export default function Account() {
         setProfile(null);
         setSignup(false);
         setList([]);
+        setQueue([]);
         setEditing(undefined);
       })}>Log out</Button>}
     </nav>
@@ -187,28 +237,50 @@ export default function Account() {
             </button>
           </fieldset>
         </form> : <>
-          <p className="text-sm font-medium text-primary">{profile.can_host ? "Driver + host" : "Driver"}</p>
+          <p className="text-sm font-medium text-primary">{profile.can_review ? "Admin · Local review" : profile.can_host ? "Driver + host" : "Driver"}</p>
           <h1 className="break-words text-4xl font-bold sm:text-5xl">Welcome, {profile.name}</h1>
-          {!profile.can_host ? <div className={panel}>
+          {(profile.can_host || profile.can_review) && <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LockKeyhole className="size-4 shrink-0" />Local development review only. Approval does not verify host identity or charger safety. Listings stay private.
+          </p>}
+          {profile.can_review ? <>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-2xl font-bold">Pending submissions · {queue.length}</h2>
+              <Button disabled={busy} variant="outline" onClick={() => run(load)}>Refresh queue</Button>
+            </div>
+            {!queue.length ? <p className={panel}>No chargers awaiting review.</p> :
+              <div className="grid gap-5 md:grid-cols-2">
+                {queue.map(item => <ReviewCard key={item.submission_id} item={item} busy={busy}
+                  decide={(decision, reason) => decide(item.submission_id, decision, reason)} />)}
+              </div>}
+          </> : !profile.can_host ? <div className={panel}>
             <h2 className="text-2xl font-bold">Driver profile</h2>
             <p className="mt-3 text-muted-foreground">Your account is ready. Charger discovery and booking are planned for a future release.</p>
+            <p className="mt-5 break-all text-xs text-muted-foreground">Account ID: {profile.id}</p>
           </div> : <>
             <div className="flex flex-wrap items-center justify-between gap-4 pt-6">
               <h2 className="text-2xl font-bold">My chargers · {list.length}</h2>
-              {editing === undefined && <Button disabled={busy} className="rounded-full" onClick={() => setEditing(null)}><Plus />Add charger</Button>}
+              {editing === undefined && <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} variant="outline" onClick={() => run(load)}>Refresh status</Button>
+                <Button disabled={busy} className="rounded-full" onClick={() => setEditing(null)}><Plus />Add charger</Button>
+              </div>}
             </div>
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><LockKeyhole className="size-4 shrink-0" />Private drafts · Only you can see these. Hosting is unverified.</p>
+            <p className="text-sm text-muted-foreground">Submitting shares your display name and charger details with local reviewers. Keep addresses and identity documents out of submissions.</p>
             {editing !== undefined
               ? <ListingForm item={editing} busy={busy} save={save} cancel={() => { setEditing(undefined); setError(""); }} />
               : !list.length ? <div className={panel}>Add your first home or workplace charger to get started.</div>
               : <div className="grid gap-5 md:grid-cols-2">
                 {list.map(item => <article key={item.id} className={`${panel} min-w-0 break-words`}>
-                  <PlugZap className="mb-4 text-primary" />
-                  <h3 className="text-xl font-bold">{item.title}</h3>
-                  <p className="mt-2 text-muted-foreground">{item.city} · {item.site}</p>
-                  <p className="mt-4">{item.connector} · {item.power} kW · ₹{item.price.toFixed(2)}/kWh</p>
-                  <div className="mt-5 flex gap-2">
-                    <Button disabled={busy} variant="outline" onClick={() => setEditing(item)}>Edit</Button>
+                  <div className="mb-4 flex items-center justify-between">
+                    <PlugZap className="text-primary" />
+                    <span role="status" className={`rounded-full border px-3 py-1 text-sm capitalize ${item.status === "approved" ? "text-primary" : item.status === "rejected" ? "text-warning" : ""}`}>{item.status}</span>
+                  </div>
+                  <ChargerDetails item={item} />
+                  {item.reason && <p className="mt-4 text-sm">Reviewer feedback: {item.reason}</p>}
+                  {item.status === "pending" && <p className="mt-4 text-sm text-muted-foreground">Editing is locked during review.</p>}
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {(item.status === "draft" || item.status === "rejected") &&
+                      <Button disabled={busy} onClick={() => submit(item)}>{item.status === "draft" ? "Submit for review" : "Resubmit"}</Button>}
+                    {item.status !== "pending" && <Button disabled={busy} variant="outline" onClick={() => setEditing(item)}>Edit</Button>}
                     <Button disabled={busy} variant="ghost" onClick={() => remove(item)}>Remove</Button>
                   </div>
                 </article>)}

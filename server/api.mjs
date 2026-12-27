@@ -92,7 +92,7 @@ export function createApp(db) {
     if (!session) return reject(res, 401, "Sign in to continue.");
     req.uid = session.account_id;
     req.profile = await asMember(db, req.uid, async tx =>
-      (await tx.query("SELECT id,name,can_drive,can_host FROM profiles")).rows[0]);
+      (await tx.query("SELECT id,name,can_drive,can_host,can_review FROM profiles")).rows[0]);
     if (!req.profile) return reject(res, 403, "Profile unavailable.");
     next();
   });
@@ -100,7 +100,34 @@ export function createApp(db) {
   api.use("/listings", (req, res, next) => req.profile.can_host
     ? next() : reject(res, 403, "Host access required."));
 
-  const columns = "id,title,city,site,connector,power::float8,price::float8";
+  const columns = "id,title,city,site,connector,power::float8,price::float8,status,reason";
+  api.post("/listings/:id/submit", async (req, res) => {
+    z.object({}).strict().parse(req.body);
+    const id = z.string().uuid().parse(req.params.id);
+    const { rows } = await asMember(db, req.uid, tx => tx.query(
+      `UPDATE listings SET status='pending'
+       WHERE id=$1 AND owner_id=$2 AND status IN ('draft','rejected') RETURNING ${columns}`, [id, req.uid]));
+    if (!rows.length) return reject(res, 409, "Submission unavailable. Refresh your listings.");
+    res.json(rows[0]);
+  });
+
+  api.use("/reviews", (req, res, next) => req.profile.can_review
+    ? next() : reject(res, 403, "Reviewer access required."));
+  api.get("/reviews", async (req, res) => {
+    const result = await asMember(db, req.uid, tx => tx.query("SELECT * FROM review_queue()"));
+    res.json(result.rows);
+  });
+  api.post("/reviews/:attempt", async (req, res) => {
+    const attempt = z.string().uuid().parse(req.params.attempt);
+    const { decision, reason } = z.object({
+      decision: z.enum(["approved", "rejected"]),
+      reason: z.string().trim().min(1).max(500),
+    }).strict().parse(req.body);
+    const { rows } = await asMember(db, req.uid, tx => tx.query(
+      "SELECT decide_review($1,$2,$3) AS reviewed", [attempt, decision, reason]));
+    if (!rows[0].reviewed) return reject(res, 409, "Submission is no longer pending. Refresh the queue.");
+    res.json({ ok: true });
+  });
   api.get("/listings", async (req, res) => {
     const result = await asMember(db, req.uid, tx =>
       tx.query(`SELECT ${columns} FROM listings WHERE owner_id=$1 ORDER BY created_at DESC`, [req.uid]));
@@ -113,9 +140,9 @@ export function createApp(db) {
     if (!insert) values.push(z.string().uuid().parse(req.params.id));
     const sql = insert
       ? "INSERT INTO listings(title,city,site,connector,power,price,owner_id) VALUES ($1,$2,$3,$4,$5,$6,$7)"
-      : "UPDATE listings SET title=$1,city=$2,site=$3,connector=$4,power=$5,price=$6 WHERE owner_id=$7 AND id=$8";
+      : "UPDATE listings SET title=$1,city=$2,site=$3,connector=$4,power=$5,price=$6 WHERE owner_id=$7 AND id=$8 AND status <> 'pending'";
     const { rows } = await asMember(db, req.uid, tx => tx.query(`${sql} RETURNING ${columns}`, values));
-    if (!rows.length) return reject(res, 404, "Listing not found.");
+    if (!rows.length) return reject(res, 404, "Listing unavailable or pending review.");
     res.status(insert ? 201 : 200).json(rows[0]);
   }
   api.post("/listings", save);

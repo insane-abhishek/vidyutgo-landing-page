@@ -30,3 +30,13 @@ export function asMember(db, id, action) {
     return action(tx);
   });
 }
+
+// Called only by the local operator with the API stopped. No HTTP equivalent.
+export function setReviewer(db, id, enabled) {
+  return db.transaction(async tx => {
+    const result = await tx.query(
+      "UPDATE profiles SET can_review=$2 WHERE id=$1 AND NOT can_host RETURNING id", [id, enabled]);
+    if (!result.rows.length) throw new Error("An existing non-host account is required.");
+    await tx.query("DELETE FROM sessions WHERE account_id=$1", [id]);
+  });
+}
