@@ -2,7 +2,32 @@
 
 **First runner-up — CELESTAI ’26 Design Challenge**
 
-VidyutGo is a design prototype for finding EV chargers, comparing prices and using a single charging pass in Bangalore. The React landing page illustrates the concept. Station counts, uptime, savings, prices and the phone screen are illustrative. The beta and network claims are design copy. There is no live station feed, booking service, payment system, app download or operator integration in this repository.
+VidyutGo is developing a peer-to-peer EV charging marketplace. The original landing page illustrates a proposed charging experience. Network figures, savings, stations and the phone session are simulated. The account service and private host inventory use a real development database. There is no live station feed, booking service, payment system or operator integration.
+
+## Marketplace · Milestone 1
+
+Use Node.js 22.19 and npm. From the repository root, in two terminals:
+
+```sh
+# Terminal 1 (install once before starting either service)
+npm ci
+npm run api
+```
+
+```sh
+# Terminal 2
+npm run dev
+```
+
+Open [My account](http://127.0.0.1:8080/account) using this exact origin. Create an account with a dummy email and unique 12–128 character password. Select hosting during signup to enable charger management alongside driving. A driver-only account has no inventory access. Hosting is self-selected and cannot yet be changed after signup. Use fictional charger nicknames and city names only. No listings are public.
+
+Vite proxies `/api/market/` to Express on `127.0.0.1:8787`. The API automatically applies [SQL migrations](server/migrations) to server-side PostgreSQL (PGlite) in `~/.vidyutgo/market-dev` (`%USERPROFILE%\.vidyutgo\market-dev` on Windows). Run just one API process. Stop with Ctrl+C before restarting. No hosted credentials, Docker, browser storage or n8n are required for accounts. Protect the database directory; it contains local account and listing data.
+
+Passwords use salted scrypt. Session tokens are random, stored as digests on the server, and sent in seven-day HttpOnly, SameSite=Strict cookies. Logout invalidates the session. The API validates JSON and write origins, rate-limits auth requests and uses a restricted role with PostgreSQL row-level security for profiles and listings. The embedded database owner is trusted for migrations and authentication.
+
+**Local development only.** Before a pilot, add HTTPS and Secure cookies, email verification, password recovery, host checks, production secrets management, backups, monitoring and a deployment security review. No Supabase project is connected. See [audit and phased roadmap](MARKETPLACE.md).
+
+`npm run test:api` starts its own isolated disk database and HTTP server, tests a driver and two hosts, then removes the test database. It covers authorization, validation, direct RLS checks, session revocation and persistence after reopening the database.
 
 ## Local enquiry demo
 
@@ -14,24 +39,19 @@ Choose **Enquire now**, enter a fictional question and select **Send enquiry**. 
 
 The model runs locally without an API key, GPU or paid inference. It uses English word counts, loses word order and can misclassify ambiguous questions. Messages with no recognised words default to Support. The examples below are smoke tests, not an accuracy evaluation.
 
-## Run locally
+### Optional n8n setup
 
-Use Node.js 22.19 and npm. From the repository root:
+With Vite running, in a separate terminal (first two commands are initial setup only):
 
 ```sh
-npm ci
-npm install --prefix .local n8n@2.6.4 --legacy-peer-deps --no-audit --no-fund
+npm install --prefix .local n8n@2.6.4 @langchain/langgraph-checkpoint@1.0.0 --save-exact --legacy-peer-deps --no-audit --no-fund
 node n8n/local.mjs --import
 node n8n/local.mjs
 ```
 
 The helper uses a separate `.local` directory for n8n and its SQLite database. Import publishes the demo webhook locally. Run the import once, or after changing the workflow with n8n stopped. It replaces the workflow with ID `VidyutGoEnquiry1` in this demo instance. Alternatively, import [the workflow JSON](n8n/vidyutgo.json) into your own local n8n and publish it on port 5678.
 
-In a second terminal:
-
-```sh
-npm run dev
-```
+The checkpoint dependency is pinned for n8n startup compatibility. The classifier itself uses no LangChain service. This npm release of n8n and its dependencies have deprecation warnings; keep it isolated for the demo.
 
 Open [the enquiry form](http://127.0.0.1:8080/#enquiry). Keep both services on loopback and use dummy data only. The webhook has no authentication or rate limiting. A static build alone cannot serve `/api/enquiry`. If the form reports an error, check that n8n is running and the workflow is published; the editor's temporary `/webhook-test/` URL is different.
 

@@ -20,7 +20,7 @@ export const PhoneMockup = () => {
             <span className="font-medium">9:41</span>
             <span className="flex items-center gap-1">
               <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse-glow" />
-              Live
+              Simulated session
             </span>
           </div>
 
@@ -59,7 +59,7 @@ export const PhoneMockup = () => {
               <span className="font-medium text-primary">₹186</span>
             </div>
             <div className="mt-3 rounded-xl bg-primary text-primary-foreground py-3 text-center text-sm font-semibold">
-              Stop charging
+              Stop charging · Demo
             </div>
           </div>
         </div>

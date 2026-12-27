@@ -60,7 +60,7 @@ const Hero = () => (
       <Reveal>
         <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/60 px-4 py-1.5 text-xs text-muted-foreground">
           <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse-glow" />
-          Now in private beta · Bangalore
+          Prototype · Simulated stations, sessions and prices
         </span>
       </Reveal>
 
@@ -74,9 +74,9 @@ const Hero = () => (
 
       <Reveal delay={160}>
         <p className="mt-6 text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto">
-          India's first transparent EV charging network.
+          A marketplace for public and private EV chargers.
           <br className="hidden sm:block" />
-          Real-time availability. Zero surprises. One pass.
+          Create an account or manage your private charger listings.
         </p>
       </Reveal>
 
@@ -84,16 +84,16 @@ const Hero = () => (
         <div className="mt-9 flex flex-wrap justify-center gap-3">
           <Button
             size="lg"
-            className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-7 h-12 font-semibold shadow-[0_0_40px_-5px_hsl(var(--primary)/0.6)]"
+            asChild className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-7 h-12 font-semibold shadow-[0_0_40px_-5px_hsl(var(--primary)/0.6)]"
           >
-            Download App
+            <a href="/account">My account</a>
           </Button>
           <Button
             size="lg"
             variant="outline"
-            className="rounded-full px-7 h-12 border-border bg-card/60 hover:bg-card text-foreground"
+            asChild className="rounded-full px-7 h-12 border-border bg-card/60 hover:bg-card text-foreground"
           >
-            See How It Works
+            <a href="#how">See How It Works</a>
           </Button>
         </div>
       </Reveal>
@@ -214,7 +214,7 @@ const Solution = () => (
           <Feature
             icon={<ScanLine className="h-6 w-6" />}
             title="ChargePASS — One ID"
-            desc="Works on Tata Power, Ather Grid, BESCOM, Charge+Zone and more. One QR. Everywhere."
+            desc="A proposed single QR pass across participating networks."
           />
         </Reveal>
       </div>
@@ -269,11 +269,11 @@ const Step = ({ n, icon, title, desc }: { n: string; icon: ReactNode; title: str
 );
 
 const HowItWorks = () => (
-  <section className="py-20 px-6">
+  <section id="how" className="py-20 px-6">
     <div className="max-w-6xl mx-auto">
       <Reveal>
         <h2 className="font-display font-bold text-3xl sm:text-5xl text-center">
-          Three steps to a perfect charge
+          Planned charging experience
         </h2>
       </Reveal>
       <div className="mt-14 grid md:grid-cols-3 gap-5">
@@ -303,6 +303,7 @@ const Stats = () => {
   ];
   return (
     <section className="py-20 px-6" id="cta">
+      <p className="mb-4 text-center text-sm text-muted-foreground">Illustrative network figures · Simulated data</p>
       <div className="max-w-6xl mx-auto rounded-3xl border border-border bg-card card-shadow grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-border overflow-hidden">
         {items.map((it, i) => (
           <Reveal key={it.l} delay={i * 100}>

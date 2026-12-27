@@ -8,10 +8,12 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "127.0.0.1",
     port: 8080,
+    strictPort: true,
     fs: {
       deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local/**"],
     },
     proxy: {
+      "/api/market/": "http://127.0.0.1:8787",
       "^/api/enquiry$": {
         target: "http://127.0.0.1:5678",
         rewrite: () => "/webhook/vidyutgo-enquiry",
