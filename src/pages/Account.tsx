@@ -4,7 +4,8 @@ import { LockKeyhole, PlugZap, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-type Profile = { id: string; name: string; can_host: boolean; can_drive: boolean; can_review: boolean };
+import { request, type Profile } from "@/lib/market";
+import DriverDashboard from "@/components/DriverDashboard";
 type Details = {
   title: string; city: string; site: string;
   connector: string; power: number; price: number;
@@ -13,24 +14,6 @@ type Listing = Details & {
   id: string; status: "draft" | "pending" | "approved" | "rejected"; reason: string | null;
 };
 type Submission = Details & { submission_id: string; submitted_at: string; host_name: string };
-
-async function request<T>(path: string, method = "GET", data?: object): Promise<T> {
-  const res = await fetch(`/api/market/${path}`, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: data && JSON.stringify(data),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (res.status === 401 && path !== "login") {
-    if (path === "me") return null;
-    window.location.reload();
-    throw new Error("Session expired.");
-  }
-  if (res.status >= 500) throw new Error("Service unavailable. Check the local API and try again.");
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error || "Please try again.");
-  return body;
-}
 
 const panel = "rounded-3xl border border-border bg-card p-6 sm:p-8 card-shadow";
 const field = "grid gap-2 text-sm font-medium";
@@ -121,6 +104,7 @@ function ListingForm({ item, save, cancel, busy }: {
 export default function Account() {
   const [profile, setProfile] = useState<Profile | null>();
   const [signup, setSignup] = useState(false);
+  const [driving, setDriving] = useState(false);
   const [list, setList] = useState<Listing[]>([]);
   const [queue, setQueue] = useState<Submission[]>([]);
   const [editing, setEditing] = useState<Listing | null>();
@@ -200,18 +184,33 @@ export default function Account() {
     });
   }
 
+  function logout() {
+    void run(async () => {
+      await request("logout", "POST", {});
+      sessionChannel?.postMessage("changed");
+      setProfile(null);
+      setDriving(false);
+      setSignup(false);
+      setList([]);
+      setQueue([]);
+      setEditing(undefined);
+    });
+  }
+
+  if (profile && !profile.can_review && (!profile.can_host || driving)) {
+    return <DriverDashboard profile={profile} logout={logout} busy={busy} error={error}
+      rename={name => setProfile({ ...profile, name })}
+      host={() => { setDriving(false); void run(load); }} />;
+  }
+
   return <main className="min-h-screen bg-[radial-gradient(ellipse_at_top,hsl(145_70%_11%),transparent_60%)] px-5 pb-16">
-    <nav className="mx-auto flex max-w-5xl items-center justify-between py-6">
+    <nav className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 py-6">
       <Link to="/" className="font-display text-xl font-bold">Vidyut<span className="text-primary">Go</span></Link>
-      {profile && <Button disabled={busy} variant="outline" className="rounded-full" onClick={() => run(async () => {
-        await request("logout", "POST", {});
-        sessionChannel?.postMessage("changed");
-        setProfile(null);
-        setSignup(false);
-        setList([]);
-        setQueue([]);
-        setEditing(undefined);
-      })}>Log out</Button>}
+      {profile && <div className="flex gap-2">
+        {profile.can_host && profile.can_drive && <Button disabled={busy || editing !== undefined} variant="ghost"
+          onClick={() => { setError(""); setDriving(true); }}>Driver view</Button>}
+        <Button disabled={busy} variant="outline" className="rounded-full" onClick={logout}>Log out</Button>
+      </div>}
     </nav>
     <div className={`mx-auto mt-10 space-y-6 ${profile ? "max-w-5xl" : "max-w-md"}`}>
       {error && <p role="alert" className="text-warning">{error}</p>}
@@ -252,11 +251,7 @@ export default function Account() {
                 {queue.map(item => <ReviewCard key={item.submission_id} item={item} busy={busy}
                   decide={(decision, reason) => decide(item.submission_id, decision, reason)} />)}
               </div>}
-          </> : !profile.can_host ? <div className={panel}>
-            <h2 className="text-2xl font-bold">Driver profile</h2>
-            <p className="mt-3 text-muted-foreground">Your account is ready. Charger discovery and booking are planned for a future release.</p>
-            <p className="mt-5 break-all text-xs text-muted-foreground">Account ID: {profile.id}</p>
-          </div> : <>
+          </> : <>
             <div className="flex flex-wrap items-center justify-between gap-4 pt-6">
               <h2 className="text-2xl font-bold">My chargers · {list.length}</h2>
               {editing === undefined && <div className="flex flex-wrap gap-2">

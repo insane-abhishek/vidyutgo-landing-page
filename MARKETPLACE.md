@@ -23,3 +23,9 @@ This branch adds private review to phase 1. Discovery, publication and schedulin
 `server/migrations/002_review.sql` keeps existing RLS, restricts insertable columns and assigns a fresh submission UUID on each transition to pending. Reviewers use `GET /api/market/reviews` and `POST /api/market/reviews/:submission_id`. Two narrowly scoped database functions recheck reviewer eligibility and exclude self-review. Only a matching pending attempt can be decided. A stale decision returns HTTP 409. The database stores the latest decision, reason, reviewer ID and time. There is no permanent review history: material changes clear the decision and return the listing to draft. Saving identical values preserves approval.
 
 For the complete flow and operator commands see [the README](README.md#local-review-walkthrough). `server/api.test.mjs` exercises the API and database together.
+
+## Milestone 2B · Driver dashboard
+
+`src/components/DriverDashboard.tsx` handles the driver menu, garage and profile. Hosts can switch views without changing roles. `src/lib/market.ts` shares the authenticated request helper with the host and review screens. `server/migrations/003_driver.sql` adds owner-only vehicles and grants profile updates for the name column only. The API returns the garage in preference order after each write: most recently selected first, then oldest added. Removing the default automatically restores the next choice. Name edits are blocked during a pending review.
+
+Discovery, public listings, favourites, availability and reservations are still future work. The dashboard doesn't query or display other users' inventory.

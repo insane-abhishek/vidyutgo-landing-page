@@ -48,6 +48,37 @@ test("private inventory with a disk database", async t => {
   const profile = await call("me", 200, host);
   const second = await call("me", 200, other);
   const driverProfile = await call("me", 200, driver);
+  await t.test("driver profile and garage are private, validated and persistent", async () => {
+    const ev = { model: "Sample EV", battery: 30.25, connector: "Type 2" };
+    await call("vehicles", 401);
+    await call("me", 400, driver, { name: "Driver", can_review: true }, "PUT");
+    await call("me", 400, driver, { name: " " }, "PUT");
+    await call("me", 200, driver, { name: "Test driver" }, "PUT");
+    await call("vehicles", 400, driver, { ...ev, owner_id: profile.id });
+    await call("vehicles", 400, driver, { ...ev, battery: -1 });
+    await call("vehicles", 400, driver, { ...ev, connector: "other" });
+    const [first] = await call("vehicles", 200, driver, ev);
+    const [, secondCar] = await call("vehicles", 200, driver, { ...ev, model: "Second EV" });
+    const car = `vehicles/${secondCar.id}`;
+    assert.deepEqual(await call("vehicles", 200, host), []);
+    await call(car, 404, host, ev, "PUT");
+    await call(car, 404, host, {}, "DELETE");
+    await call(`${car}/default`, 404, host, {});
+    await asMember(db, profile.id, async tx => {
+      assert.deepEqual((await tx.query("SELECT * FROM vehicles")).rows, []);
+      assert.deepEqual((await tx.query("DELETE FROM vehicles RETURNING id")).rows, []);
+    });
+    await call(`${car}/default`, 200, driver, {});
+    const edited = { ...ev, model: "Updated EV", connector: "CCS2" };
+    await call(car, 200, driver, edited, "PUT");
+    await stop();
+    await start();
+    assert.equal((await call("me", 200, driver)).name, "Test driver");
+    assert.equal((await call("me", 200, host)).name, profile.name);
+    assert.deepEqual(await call("vehicles", 200, driver), [{ ...edited, id: secondCar.id }, first]);
+    assert.deepEqual(await call(car, 200, driver, {}, "DELETE"), [first]);
+    assert.deepEqual(await call(`vehicles/${first.id}`, 200, driver, {}, "DELETE"), []);
+  });
   const draft = { title: "Sample charger", city: "Mysuru", site: "Home", connector: "Type 2", price: 12.25, power: 7.4 };
   await t.test("capabilities, anonymous access and authentication", async () => {
     assert.ok(profile.can_host && profile.can_drive);
@@ -133,6 +164,7 @@ test("private inventory with a disk database", async t => {
   const decisionPath = `reviews/${pending.submission_id}`;
   await t.test("locked pending details and restricted queue and decisions", async () => {
     assert.equal(pending.host_name, "Host");
+    await call("me", 409, owner, { name: "Changed while pending" }, "PUT");
     assert.equal(pending.email, undefined);
     await call(submit, 409, owner, {});
     await call(pathFor, 404, owner, { ...draft, price: 16 }, "PUT");

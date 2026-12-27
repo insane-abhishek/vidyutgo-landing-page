@@ -4,7 +4,7 @@
 
 VidyutGo is developing a peer-to-peer EV charging marketplace. The original landing page illustrates a proposed charging experience. Network figures, savings, stations and the phone session are simulated. The account service and private host inventory use a real development database. There is no live station feed, booking service, payment system or operator integration.
 
-## Marketplace · Milestone 2A
+## Marketplace · Milestone 2B
 
 Use Node.js 22.19 and npm. From the repository root, in two terminals:
 
@@ -27,12 +27,18 @@ Passwords use salted scrypt. Session tokens are random, stored as digests on the
 
 **Local development only.** Before a pilot, add HTTPS and Secure cookies, email verification, password recovery, host checks, production secrets management, backups, monitoring and a deployment security review. No Supabase project is connected. See [audit and phased roadmap](MARKETPLACE.md).
 
+### Driver dashboard
+
+Driver accounts open on **Home**. Under **Vehicles**, add an EV model, battery capacity in kWh and one preferred connector. Your first vehicle is the default until you choose **Set default**. Edit and remove vehicles here too. Your private garage is stored in PostgreSQL and restricted to your account. These are user-entered preferences; the app does not validate physical compatibility or show live battery charge.
+
+Use **Profile** to see your account ID and change your display name. Host accounts open in their existing inventory; choose **Driver view** to manage a garage, then **Host view** to return. Host names are locked while a submission is pending. Reviewers retain the separate review dashboard. Explore, Bookings and Saved explain planned features and show no simulated activity.
+
 ### Local review walkthrough
 
 Development review checks a host display name and private charger details. Approval does **not** verify a person's identity, charger ownership, electrical safety or operational status. It never publishes a listing. Use fictional data only, including in reasons. Do not enter addresses or identity documents.
 
 1. Register a host, add a charger and choose **Submit for review**. Log out.
-2. Register a separate driver-only account you control for the reviewer. Record the **Account ID** on that profile. Use a unique password. Do not promote someone based on an email or display name; email ownership is unverified.
+2. Register a separate driver-only account you control for the reviewer. Open **Profile** and record the **Account ID**. Use a unique password. Do not promote someone based on an email or display name; email ownership is unverified.
 3. Stop the API with Ctrl+C. In PowerShell, from the repository root, run:
 
    ```powershell

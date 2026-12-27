@@ -20,11 +20,17 @@ const signup = credentials.extend({
   name: z.string().trim().min(1).max(60),
   host: z.boolean(),
 });
+const connectorType = z.enum(["Type 2", "CCS2", "CHAdeMO", "Bharat AC-001"]);
+const vehicle = z.object({
+  model: z.string().trim().min(2).max(64),
+  battery: z.number().min(0.1).max(999).multipleOf(0.01),
+  connector: connectorType,
+}).strict();
 const listing = z.object({
   title: z.string().trim().min(2).max(64),
   city: z.string().trim().min(2).max(50).regex(/^[\p{L}\p{M} .'-]+$/u),
   site: z.enum(["Home", "Workplace"]),
-  connector: z.enum(["Type 2", "CCS2", "CHAdeMO", "Bharat AC-001"]),
+  connector: connectorType,
   power: z.number().min(0.1).max(500).multipleOf(0.01),
   price: z.number().min(0).max(999).multipleOf(0.01),
 }).strict();
@@ -97,6 +103,52 @@ export function createApp(db) {
     next();
   });
   api.get("/me", (req, res) => res.json(req.profile));
+  api.put("/me", async (req, res) => {
+    const { name } = signup.pick({ name: true }).strict().parse(req.body);
+    const { rows } = await asMember(db, req.uid, tx => tx.query(
+      `UPDATE profiles SET name=$1 WHERE id=$2
+       AND NOT EXISTS (SELECT 1 FROM listings WHERE owner_id=$2 AND status='pending')
+       RETURNING name`, [name, req.uid]));
+    if (!rows.length) return reject(res, 409, "Your name is locked while a charger is under review.");
+    res.json(rows[0]);
+  });
+
+  api.use("/vehicles", (req, res, next) => req.profile.can_drive
+    ? next() : reject(res, 403, "Driver access required."));
+  // The first vehicle is the default. Removing it restores the previous choice.
+  const garage = (tx, uid) => tx.query(
+    `SELECT id,model,battery::float8,connector FROM vehicles WHERE owner_id=$1
+     ORDER BY preferred_at DESC NULLS LAST, created_at, id`, [uid]);
+  api.get("/vehicles", async (req, res) => {
+    const result = await asMember(db, req.uid, tx => garage(tx, req.uid));
+    res.json(result.rows);
+  });
+  function mutateVehicle(sql, params) {
+    return async (req, res) => {
+      const args = params(req);
+      const result = await asMember(db, req.uid, async tx => {
+        const changed = await tx.query(`${sql} RETURNING id`, [req.uid, ...args]);
+        return changed.rows.length ? garage(tx, req.uid) : null;
+      });
+      if (!result) return reject(res, 404, "Vehicle not found.");
+      res.json(result.rows);
+    };
+  }
+  const vehicleId = req => z.string().uuid().parse(req.params.id);
+  const vehicleData = req => {
+    const { model, battery, connector } = vehicle.parse(req.body);
+    return [model, battery, connector];
+  };
+  api.post("/vehicles", mutateVehicle(
+    "INSERT INTO vehicles(owner_id,model,battery,connector) VALUES ($1,$2,$3,$4)", vehicleData));
+  api.put("/vehicles/:id", mutateVehicle(
+    "UPDATE vehicles SET model=$2,battery=$3,connector=$4 WHERE owner_id=$1 AND id=$5",
+    req => [...vehicleData(req), vehicleId(req)]));
+  api.post("/vehicles/:id/default", mutateVehicle(
+    "UPDATE vehicles SET preferred_at=clock_timestamp() WHERE owner_id=$1 AND id=$2",
+    req => [vehicleId(req)]));
+  api.delete("/vehicles/:id", mutateVehicle(
+    "DELETE FROM vehicles WHERE owner_id=$1 AND id=$2", req => [vehicleId(req)]));
   api.use("/listings", (req, res, next) => req.profile.can_host
     ? next() : reject(res, 403, "Host access required."));
 

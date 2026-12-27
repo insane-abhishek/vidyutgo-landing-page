@@ -14,6 +14,7 @@ function show() {
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("AbortSignal", { timeout: () => undefined });
+  vi.stubGlobal("scrollTo", vi.fn());
 });
 afterEach(() => {
   fetchMock.mockReset();
@@ -50,8 +51,52 @@ it("requires a reason and sends the correct submission ID for a decision", async
 });
 
 it("does not request inventory or reviews for a driver", async () => {
-  respond({ id: "driver", name: "Driver", can_host: false, can_review: false });
+  respond({ id: "driver", name: "Driver", can_drive: true, can_host: false, can_review: false });
+  respond([]);
   show();
-  expect(await screen.findByText("Driver profile")).toBeVisible();
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("Add your first EV")).toBeVisible();
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/market/me", "/api/market/vehicles"]);
+  expect(screen.queryByText("Host view")).toBeNull();
+  fireEvent.click(screen.getByText("Profile"));
+  expect(screen.getByText("Driver profile")).toBeVisible();
+  respond({ name: "New name" });
+  fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "New name" } });
+  fireEvent.click(screen.getByText("Save changes"));
+  await screen.findByText("Display name saved.");
+  fireEvent.click(screen.getByText("Home"));
+  expect(screen.getByText("New name")).toBeVisible();
+});
+
+it("adds a vehicle and displays the saved preference on Home", async () => {
+  respond({ id: "driver", name: "Driver", can_drive: true });
+  respond([]);
+  const car = { model: "Example EV", battery: 30.25, connector: "CCS2" };
+  respond([{ id: "vehicle", ...car }]);
+  show();
+  fireEvent.click(await screen.findByText("Add vehicle"));
+  fireEvent.change(screen.getByLabelText("Make and model"), { target: { value: car.model } });
+  fireEvent.change(screen.getByLabelText("Battery capacity (kWh)"), { target: { value: "30.25" } });
+  fireEvent.change(screen.getByLabelText("Preferred connector"), { target: { value: car.connector } });
+  fireEvent.click(screen.getByText("Save vehicle"));
+  await screen.findByText("Vehicle saved.");
+  expect(fetchMock).toHaveBeenLastCalledWith("/api/market/vehicles", expect.objectContaining({
+    method: "POST", body: JSON.stringify(car),
+  }));
+  fireEvent.click(screen.getByText("Home"));
+  expect(screen.getByText("Example EV")).toBeVisible();
+  expect(screen.getByText(/30.25 kWh battery · CCS2/)).toBeVisible();
+});
+
+it("lets a host switch to the driver dashboard and return to inventory", async () => {
+  const host = { id: "host", name: "Host", can_drive: true, can_host: true };
+  respond(host);
+  respond([]);
+  respond([]);
+  respond(host);
+  respond([]);
+  show();
+  fireEvent.click(await screen.findByText("Driver view"));
+  await screen.findByText("Add your first EV");
+  fireEvent.click(screen.getByText("Host view"));
+  expect(await screen.findByText("Add charger")).toBeVisible();
 });
