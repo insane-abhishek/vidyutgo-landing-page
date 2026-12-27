@@ -1,0 +1,181 @@
+{
+  "id": "VidyutGoEnquiry1",
+  "name": "VidyutGo enquiry demo",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "nodes": [
+    {
+      "id": "Enquiry",
+      "name": "Enquiry",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vidyutgo-enquiry",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "63c7e733-c98b-4ed7-9359-2da464532692"
+    },
+    {
+      "id": "Classify",
+      "name": "Classify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function classify(message) {\n  if (typeof message !== \"string\" || !message.trim() || message.length > 500) return \"Invalid\";\n\n  const examples = {\n    Charging: [\n      \"Find nearby EV charging stations near me\",\n      \"Where is the nearest fast charger\",\n      \"Which charging points are available now\",\n      \"Can I book a charging slot today\",\n      \"Does this station have a CCS connector\",\n      \"How long to charge my car battery\",\n      \"Locate a public DC charger in Bangalore\",\n      \"Reserve a plug for my scooter\",\n      \"How do I start charging my vehicle\",\n      \"Show station locations and opening hours\",\n    ],\n    Pricing: [\n      \"How much does charging cost per kWh\",\n      \"What is the price per unit\",\n      \"How much will I pay to charge\",\n      \"Compare prices and charging rates\",\n      \"Any extra fees or parking charges\",\n      \"Show pricing plans and discounts\",\n      \"What are the off peak tariffs\",\n      \"Monthly subscription cost in rupees\",\n      \"How expensive is a full charge\",\n      \"What is the rate for fast charging\",\n    ],\n    Support: [\n      \"I need help with my account\",\n      \"Cannot sign in or login to the app\",\n      \"My payment failed but money was deducted\",\n      \"I was charged twice please refund me\",\n      \"My charger is broken and not working\",\n      \"The charging session failed to start\",\n      \"How do I reset a forgotten password\",\n      \"OTP not received and app keeps crashing\",\n      \"Contact support about a billing issue\",\n      \"QR scan error please help\",\n    ],\n  };\n  const stop = new Set(\"the a an is do does are and to for my me i it in or can this with of\".split(\" \"));\n  const tokenize = text => (text.toLowerCase().match(/[a-z]+/g) || []).filter(word => !stop.has(word));\n\n  // Multinomial naive Bayes with uniform priors and Laplace smoothing.\n  const vocabulary = new Set();\n  const models = Object.entries(examples).map(([category, sentences]) => {\n    const tokens = sentences.flatMap(tokenize);\n    const counts = new Map();\n    for (const word of tokens) {\n      vocabulary.add(word);\n      counts.set(word, (counts.get(word) || 0) + 1);\n    }\n    return { category, counts, total: tokens.length };\n  });\n  const words = tokenize(message).filter(word => vocabulary.has(word));\n  if (!words.length) return \"Support\";\n  const scores = models.map(({ category, counts, total }) => ({\n    category,\n    score: words.reduce((sum, word) =>\n      sum + Math.log(((counts.get(word) || 0) + 1) / (total + vocabulary.size)), 0),\n  }));\n  return scores.sort((a, b) => b.score - a.score)[0].category;\n}\nreturn [{ json: { category: classify($input.first().json.body?.message) } }];"
+      }
+    },
+    {
+      "id": "Route",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 4,
+        "output": "={{ [\"Charging\",\"Pricing\",\"Support\",\"Invalid\"].indexOf($json.category) }}"
+      }
+    },
+    {
+      "id": "Charging",
+      "name": "Charging",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        760,
+        -240
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"category\":\"Charging\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "Pricing",
+      "name": "Pricing",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        760,
+        -60
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"category\":\"Pricing\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "Support",
+      "name": "Support",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        760,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"category\":\"Support\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "Invalid",
+      "name": "Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        760,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"Expected a message of 1–500 characters\"}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Enquiry": {
+      "main": [
+        [
+          {
+            "node": "Classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Charging",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pricing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Support",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

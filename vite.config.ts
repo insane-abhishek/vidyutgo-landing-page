@@ -6,8 +6,17 @@ import { componentTagger } from "lovable-tagger";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
-    host: "::",
+    host: "127.0.0.1",
     port: 8080,
+    fs: {
+      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local/**"],
+    },
+    proxy: {
+      "^/api/enquiry$": {
+        target: "http://127.0.0.1:5678",
+        rewrite: () => "/webhook/vidyutgo-enquiry",
+      },
+    },
     hmr: {
       overlay: false,
     },

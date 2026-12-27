@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/Reveal";
 import { PhoneMockup } from "@/components/PhoneMockup";
+import { Enquiry } from "@/components/Enquiry";
 import { Button } from "@/components/ui/button";
 import {
   AlertCircle,
@@ -38,14 +39,9 @@ const Navbar = () => {
     >
       <nav className="max-w-7xl mx-auto flex items-center justify-between px-6 h-16">
         <Logo />
-        <a href="#cta">
-          <Button
-            variant="outline"
-            className="border-primary/60 text-primary hover:bg-primary hover:text-primary-foreground rounded-full px-5"
-          >
-            Get Early Access
-          </Button>
-        </a>
+        <Button asChild variant="outline" className="border-primary/60 text-primary hover:bg-primary hover:text-primary-foreground rounded-full px-5">
+          <a href="#enquiry">Enquire now</a>
+        </Button>
       </nav>
     </header>
   );
@@ -348,6 +344,7 @@ const Index = () => (
     <PetrolCompare />
     <HowItWorks />
     <Stats />
+    <Enquiry />
     <Footer />
   </main>
 );
