@@ -4,7 +4,7 @@
 
 VidyutGo is developing a peer-to-peer EV charging marketplace. The original landing page illustrates a proposed charging experience. Network figures, savings, stations and the phone session are simulated. The account service and private host inventory use a real development database. There is no live station feed, booking service, payment system or operator integration.
 
-## Marketplace · Milestone 2B
+## Marketplace · Charging discovery
 
 For a separate non-commercial staging site, see [Vercel + Render + Supabase](HOSTING.md). The commands below remain local. Hosting setup does not migrate accounts or change DNS.
 
@@ -33,7 +33,15 @@ Passwords use salted scrypt. Session tokens are random, stored as digests on the
 
 Driver accounts open on **Home**. Under **Vehicles**, add an EV model, battery capacity in kWh and one preferred connector. Your first vehicle is the default until you choose **Set default**. Edit and remove vehicles here too. Your private garage is stored in PostgreSQL and restricted to your account. These are user-entered preferences; the app does not validate physical compatibility or show live battery charge.
 
-Use **Profile** to see your account ID and change your display name. Host accounts open in their existing inventory; choose **Driver view** to manage a garage, then **Host view** to return. Host names are locked while a submission is pending. Reviewers retain the separate review dashboard. Explore, Bookings and Saved explain planned features and show no simulated activity.
+Use **Profile** to see your account ID and change your display name. Host accounts open in their existing inventory; choose **Driver view** to manage a garage, then **Host view** to return. Host names are locked while a submission is pending. Reviewers retain the separate review dashboard. Bookings and Saved are future features.
+
+### Explore chargers
+
+Open **Explore** or **Explore chargers**. The map and list share the All, Public Stations, Private Chargers and city filters. Select a numbered group to zoom in or choose between chargers at a shared point. Select a marker or list item for details. The optional location button computes straight-line distances in memory on your device. No location is posted to the API. Map tiles are requested from OpenStreetMap for the visible area.
+
+- Public stations: six directory records in Bengaluru and Mysuru from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL), 29 December 2026. The selected nodes were tagged `amenity=charging_station` and `access=yes`. See [the snapshot](src/lib/discovery.ts) for the node IDs. These records can be incomplete or outdated. A listed fee status does not guarantee a tariff or live availability.
+- Private chargers: approved hosts' listings stay hidden until their owner selects **Show in discovery** on the approved card. Use **Hide from drivers** to withdraw. A material edit clears consent and approval. Only signed-in drivers can request the shared listing fields. A supported city displays a city-centre marker; distances are to that centre. Unmapped cities are list-only. Driver views can be refreshed to pick up changes.
+- Local migration `004_discovery.sql` runs on API startup. For an existing hosted database set up through 2B, apply [supabase-discovery.sql](supabase-discovery.sql) once before deploying this branch. Do not rerun the full bootstrap.
 
 ### Local review walkthrough
 

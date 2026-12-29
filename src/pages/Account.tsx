@@ -11,7 +11,7 @@ type Details = {
   connector: string; power: number; price: number;
 };
 type Listing = Details & {
-  id: string; status: "draft" | "pending" | "approved" | "rejected"; reason: string | null;
+  id: string; status: "draft" | "pending" | "approved" | "rejected"; reason: string | null; discoverable: boolean;
 };
 type Submission = Details & { submission_id: string; submitted_at: string; host_name: string };
 
@@ -163,6 +163,12 @@ export default function Account() {
       setList(list.map(row => row.id === item.id ? updated : row));
     });
   }
+  function visibility(item: Listing) {
+    void run(async () => {
+      const updated = await request<Listing>(`listings/${item.id}/visibility`, "PUT", { discoverable: !item.discoverable });
+      setList(list.map(row => row.id === item.id ? updated : row));
+    });
+  }
   function decide(id: string, decision: "approved" | "rejected", reason: string) {
     void run(async () => {
       await request(`reviews/${id}`, "POST", { decision, reason });
@@ -239,7 +245,7 @@ export default function Account() {
           <p className="text-sm font-medium text-primary">{profile.can_review ? "Admin · Local review" : profile.can_host ? "Driver + host" : "Driver"}</p>
           <h1 className="break-words text-4xl font-bold sm:text-5xl">Welcome, {profile.name}</h1>
           {(profile.can_host || profile.can_review) && <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LockKeyhole className="size-4 shrink-0" />Local development review only. Approval does not verify host identity or charger safety. Listings stay private.
+            <LockKeyhole className="size-4 shrink-0" />Development review only. Approval does not verify host identity or charger safety. Hosts choose whether to share approved chargers.
           </p>}
           {profile.can_review ? <>
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -271,6 +277,13 @@ export default function Account() {
                   </div>
                   <ChargerDetails item={item} />
                   {item.reason && <p className="mt-4 text-sm">Reviewer feedback: {item.reason}</p>}
+                  {item.status === "approved" && <div className="mt-4 rounded-xl border bg-background/50 p-4 text-sm">
+                    <p className="font-semibold">{item.discoverable ? "Visible to drivers" : "Hidden from discovery"}</p>
+                    <p className="my-2 text-muted-foreground">Share the city, site type, connector, power and price only. Your name and charger nickname stay private. Editing details hides the listing.</p>
+                    <Button disabled={busy} size="sm" variant={item.discoverable ? "outline" : "default"} onClick={() => visibility(item)}>
+                      {item.discoverable ? "Hide from drivers" : "Show in discovery"}
+                    </Button>
+                  </div>}
                   {item.status === "pending" && <p className="mt-4 text-sm text-muted-foreground">Editing is locked during review.</p>}
                   <div className="mt-5 flex flex-wrap gap-2">
                     {(item.status === "draft" || item.status === "rejected") &&

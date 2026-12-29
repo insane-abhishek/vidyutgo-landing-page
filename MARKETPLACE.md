@@ -28,4 +28,8 @@ For the complete flow and operator commands see [the README](README.md#local-rev
 
 `src/components/DriverDashboard.tsx` handles the driver menu, garage and profile. Hosts can switch views without changing roles. `src/lib/market.ts` shares the authenticated request helper with the host and review screens. `server/migrations/003_driver.sql` adds owner-only vehicles and grants profile updates for the name column only. The API returns the garage in preference order after each write: most recently selected first, then oldest added. Removing the default automatically restores the next choice. Name edits are blocked during a pending review.
 
-Discovery, public listings, favourites, availability and reservations are still future work. The dashboard doesn't query or display other users' inventory.
+## Charging discovery
+
+Drivers can browse the public OSM snapshot and an authenticated projection of opted-in, approved listings. The normal inventory endpoint remains owner-only. The `discover_chargers()` function returns only listing ID, allowlisted city/centre, site category, connector, power and price. No free-form host fields, reviewer notes or residential coordinates are returned. `reset_publication` runs after `check_review` to clear sharing when approval is lost. Existing listings default to hidden.
+
+See [Explore chargers](README.md#explore-chargers) for map sources and distance semantics. Host availability, reservation requests, favourites and payments remain future work.

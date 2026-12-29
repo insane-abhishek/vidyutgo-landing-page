@@ -9,7 +9,7 @@ export default async function gateway(req, res) {
     return res.status(503).json({ error: "API not configured" });
   }
   const route = req.query.endpoint;
-  if (typeof route !== "string" || !/^(me|signup|login|logout|(?:vehicles|listings|reviews)(?:\/[a-f0-9-]{36}(?:\/(?:default|submit))?)?)$/.test(route)) {
+  if (typeof route !== "string" || !/^(me|discovery|signup|login|logout|(?:vehicles|listings|reviews)(?:\/[a-f0-9-]{36}(?:\/(?:default|submit|visibility))?)?)$/.test(route)) {
     return res.status(404).json({ error: "Unknown endpoint" });
   }
   const write = req.method !== "GET";

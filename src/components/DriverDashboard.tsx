@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, BatteryCharging, CalendarDays, CarFront, ChevronRight, Compass,
@@ -7,6 +7,8 @@ import {
 import { request, type Profile } from "@/lib/market";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+const Discovery = lazy(() => import("./Discovery"));
 
 type Vehicle = { id: string; model: string; battery: number; connector: string };
 type Props = {
@@ -27,9 +29,8 @@ const navigation = [
 ] as const;
 type Page = typeof navigation[number]["label"];
 const upcoming = {
-  Explore: "Charger discovery is coming soon. No public or private stations are available to browse yet.",
   Bookings: "Booking requests aren’t available yet. Your future charging reservations will appear here.",
-  Saved: "Once discovery opens, you’ll be able to save your favourite chargers here.",
+  Saved: "Saving favourite chargers is planned for a future release.",
 };
 const card = "rounded-2xl border border-border bg-card p-5 sm:p-6";
 const label = "grid gap-2 text-sm font-medium";
@@ -161,13 +162,15 @@ export default function DriverDashboard({ profile, rename, host, logout, busy, e
       </nav>
       <main className="min-w-0 space-y-6">
         <h1 className="break-words text-3xl font-bold sm:text-4xl">
-          {page === "Home" ? <>Welcome, <span className="text-primary">{profile.name}</span></> : page === "Vehicles" ? "My vehicles" : page}
+          {page === "Home" ? <>Welcome, <span className="text-primary">{profile.name}</span></> : page === "Vehicles" ? "My vehicles" : page === "Explore" ? "Find a charger" : page}
         </h1>
         {(error || problem) && <p role="alert" className="text-warning">{error || problem}</p>}
         {message && <p role="status" className="text-primary">{message}</p>}
         {pending && <p role="status" className="text-sm text-muted-foreground">Updating dashboard…</p>}
         {failed && !pending && <Button onClick={load}>Retry loading vehicles</Button>}
+        {page === "Explore" && <Suspense fallback={<p role="status">Loading map…</p>}><Discovery /></Suspense>}
         {!failed && page === "Home" && <>
+          <Button className="rounded-full px-5" onClick={() => go("Explore")}><Compass />Explore chargers</Button>
           <section className="relative isolate overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-[#103a32] via-[#0b2b28] to-[#08171e]">
             <div className="p-6 sm:p-9 md:w-[55%]">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary"><CarFront className="size-5" />{primary ? "Default vehicle" : "Your garage"}</p>
@@ -188,7 +191,7 @@ export default function DriverDashboard({ profile, rename, host, logout, busy, e
               return <button key={section} onClick={() => go(section)} className={`${card} text-left transition-colors hover:border-primary/50`}>
                 <span className="flex items-center justify-between"><Icon className="text-primary" /><ChevronRight className="size-5 text-muted-foreground" /></span>
                 <span className="mt-5 block font-display text-lg font-bold">{section === "Bookings" ? "Upcoming bookings" : "Saved chargers"}</span>
-                <span className="mt-2 block text-sm text-muted-foreground">{section === "Bookings" ? "Reservations are coming in a future release." : "Saving chargers will open with discovery."}</span>
+                <span className="mt-2 block text-sm text-muted-foreground">{section === "Bookings" ? "Reservations are coming in a future release." : "Saving chargers is coming in a future release."}</span>
               </button>;
             })}
           </div>

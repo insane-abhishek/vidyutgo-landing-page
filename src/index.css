@@ -2,6 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+.discovery-tiles {
+  filter: invert(1) hue-rotate(155deg) saturate(.55) brightness(1.25);
+}
+.charging-marker span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 2px solid #081419;
+  border-radius: 50%;
+  color: #081419;
+  font: 700 18px/1 system-ui, sans-serif;
+  box-shadow: 0 2px 10px #0008;
+}
+.charging-marker:hover span, .charging-marker:focus-visible span {
+  outline: 3px solid white;
+}
+
 @layer base {
   :root {
     /* VidyutGo design tokens — all HSL */

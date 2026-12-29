@@ -3,20 +3,26 @@ import { pathToFileURL } from "node:url";
 
 // One-time bootstrap for a NEW database. Never alter Supabase's shared public schema.
 export async function bootstrapSql() {
-  const migrations = await Promise.all(["001_market", "002_review", "003_driver"].map(
+  const migrations = await Promise.all(["001_market", "002_review", "003_driver", "004_discovery"].map(
     file => readFile(new URL(`./migrations/${file}.sql`, import.meta.url), "utf8")));
-  const schema = migrations.join("\n")
-    .replace("REVOKE CREATE ON SCHEMA public FROM PUBLIC;", "")
-    .replaceAll("pg_catalog, public", "pg_catalog, vidyutgo")
-    .replaceAll("public.", "vidyutgo.")
-    .replace("NOLOGIN NOSUPERUSER NOBYPASSRLS", "NOLOGIN");
-
+  const schema = hostedSchema(migrations.join("\n"));
   return `BEGIN;
 CREATE SCHEMA vidyutgo;
 REVOKE ALL ON SCHEMA vidyutgo FROM PUBLIC;
 SET LOCAL search_path = vidyutgo;
 ${schema}
+${runtimeSql}`;
+}
 
+function hostedSchema(sql) {
+  return sql
+    .replace("REVOKE CREATE ON SCHEMA public FROM PUBLIC;", "")
+    .replaceAll("pg_catalog, public", "pg_catalog, vidyutgo")
+    .replaceAll("public.", "vidyutgo.")
+    .replace("NOLOGIN NOSUPERUSER NOBYPASSRLS", "NOLOGIN");
+
+}
+const runtimeSql = `
 CREATE ROLE vidyut_api LOGIN NOINHERIT;
 GRANT market_member TO vidyut_api;
 GRANT USAGE ON SCHEMA vidyutgo TO vidyut_api, market_member;
@@ -41,8 +47,10 @@ END $setup$;
 SELECT password AS render_database_password FROM pg_temp.setup_result;
 COMMIT;
 `;
-}
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await writeFile(new URL("../supabase-setup.sql", import.meta.url), await bootstrapSql());
+  const sql = await readFile(new URL("./migrations/004_discovery.sql", import.meta.url), "utf8");
+  await writeFile(new URL("../supabase-discovery.sql", import.meta.url),
+    `BEGIN;\nSET LOCAL search_path = vidyutgo;\n${hostedSchema(sql)}\nCOMMIT;\n`);
 }

@@ -144,9 +144,14 @@ test("private inventory with a disk database", async t => {
   const charger = await call("listings", 201, owner, draft);
   const pathFor = `listings/${charger.id}`;
   const submit = `${pathFor}/submit`;
+  const visibility = `${pathFor}/visibility`;
+  const publish = { discoverable: true };
   const approve = { decision: "approved", reason: "Sample details complete" };
   await t.test("no role or status escalation; only the owner can submit", async () => {
     assert.equal(charger.status, "draft");
+    await call("discovery", 401);
+    await call(visibility, 404, owner, publish, "PUT");
+    assert.deepEqual(await call("discovery", 200, driver), []);
     assert.deepEqual(await call("reviews", 200, admin), []);
     await call("reviews", 401);
     await call("signup", 400, "", { ...account, can_review: true });
@@ -164,6 +169,8 @@ test("private inventory with a disk database", async t => {
   const decisionPath = `reviews/${pending.submission_id}`;
   await t.test("locked pending details and restricted queue and decisions", async () => {
     assert.equal(pending.host_name, "Host");
+    await call(visibility, 404, owner, publish, "PUT");
+    assert.deepEqual(await call("discovery", 200, driver), []);
     await call("me", 409, owner, { name: "Changed while pending" }, "PUT");
     assert.equal(pending.email, undefined);
     await call(submit, 409, owner, {});
@@ -187,6 +194,8 @@ test("private inventory with a disk database", async t => {
     await start();
     const [rejected] = await call("listings", 200, owner);
     assert.equal(rejected.status, "rejected");
+    await call(visibility, 404, owner, publish, "PUT");
+    assert.deepEqual(await call("discovery", 200, driver), []);
     assert.equal(rejected.reason, "Correct the price");
     const corrected = await call(pathFor, 200, owner, { ...draft, price: 16 }, "PUT");
     assert.equal(corrected.status, "draft");
@@ -204,10 +213,25 @@ test("private inventory with a disk database", async t => {
     const [approved] = await call("listings", 200, owner);
     assert.equal(approved.status, "approved");
     assert.equal(approved.reason, approve.reason);
+    assert.deepEqual(await call("discovery", 200, driver), []);
+    await call(visibility, 404, other, publish, "PUT");
+    await call(visibility, 403, driver, publish, "PUT");
+    await call(visibility, 200, owner, publish, "PUT");
+    await stop();
+    await start();
+    assert.deepEqual(await call("discovery", 200, driver), [{
+      id: charger.id, city: "Mysuru", lat: 12.2958, lng: 76.6394,
+      site: draft.site, connector: draft.connector, power: draft.power, price: 16,
+    }]);
+    await call(visibility, 200, owner, { discoverable: false }, "PUT");
+    assert.deepEqual(await call("discovery", 200, driver), []);
+    await call(visibility, 200, owner, publish, "PUT");
     await call(submit, 409, owner, {});
     assert.equal((await call(pathFor, 200, owner, { ...draft, price: 16 }, "PUT")).status, "approved");
     const changed = await call(pathFor, 200, owner, draft, "PUT");
     assert.equal(changed.status, "draft");
+    assert.equal(changed.discoverable, false);
+    assert.deepEqual(await call("discovery", 200, driver), []);
     assert.equal(changed.reason, null);
     await setReviewer(db, adminProfile.id, false);
     await call("reviews", 401, admin);

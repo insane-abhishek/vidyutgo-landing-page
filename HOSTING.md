@@ -2,7 +2,7 @@
 
 This configuration targets a **personal, non-commercial prototype**. Check [Vercel's fair use rules](https://vercel.com/docs/limits/fair-use-guidelines), [Render Free](https://render.com/docs/free) and [Supabase pricing](https://supabase.com/pricing) before enabling services. Decline paid upgrades. Free instances can sleep, cold-start, pause or hit quotas. Do not accept real customer data or payments here.
 
-Use `dev/hosting-option-a` for both app deployments. The repository's `main` currently has an older site. Do not move DNS or disconnect the current host during staging. Git deployments require publishing the branch first.
+Deploy the same discovery commit to both services after it has been published. Do not move DNS or disconnect the current host during staging. For an existing Supabase database already set up through Milestone 2B, run [supabase-discovery.sql](supabase-discovery.sql) **once** in SQL Editor and skip the fresh bootstrap. Apply the SQL before updating the API. Keep existing credentials.
 
 ## 1. Supabase: create a fresh database
 
