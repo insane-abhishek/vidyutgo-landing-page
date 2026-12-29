@@ -2,6 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+.driver-shell {
+  background-image: radial-gradient(ellipse at 75% 0%, #004b4938, transparent 62%);
+  --card: 207 36% 10%;
+  --muted-foreground: 205 18% 68%;
+}
+.ev-stage {
+  background: radial-gradient(ellipse at 76% 55%, #03504e88, transparent 53%),
+    linear-gradient(115deg, #0a2726, #07151e 75%);
+}
+.ev-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#47ffdb15 1px, transparent 1px),
+    linear-gradient(90deg, #47ffdb15 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(105deg, transparent 15%, black);
+}
+
 .discovery-tiles {
   filter: invert(1) hue-rotate(155deg) saturate(.55) brightness(1.25);
 }

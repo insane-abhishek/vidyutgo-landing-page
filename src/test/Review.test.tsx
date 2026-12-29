@@ -84,7 +84,9 @@ it("adds a vehicle and displays the saved preference on Home", async () => {
   }));
   fireEvent.click(screen.getByText("Home"));
   expect(screen.getByText("Example EV")).toBeVisible();
-  expect(screen.getByText(/30.25 kWh battery · CCS2/)).toBeVisible();
+  expect(screen.getByText("30.25 kWh")).toBeVisible();
+  expect(screen.getByText("CCS2")).toBeVisible();
+  expect(screen.queryByText("Charge estimate")).toBeNull();
 });
 
 it("lets a host switch to the driver dashboard and return to inventory", async () => {
