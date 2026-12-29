@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, BatteryCharging, CalendarDays, CarFront, ChevronRight, Compass,
-  Heart, House, LogOut, PlugZap, Plus, UserRound,
+  Heart, House, LogOut, PlugZap, Plus, UserRound, Zap,
 } from "lucide-react";
 import { request, type Profile } from "@/lib/market";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+const Discovery = lazy(() => import("./Discovery"));
 
 type Vehicle = { id: string; model: string; battery: number; connector: string };
 type Props = {
@@ -27,9 +29,8 @@ const navigation = [
 ] as const;
 type Page = typeof navigation[number]["label"];
 const upcoming = {
-  Explore: "Charger discovery is coming soon. No public or private stations are available to browse yet.",
   Bookings: "Booking requests aren’t available yet. Your future charging reservations will appear here.",
-  Saved: "Once discovery opens, you’ll be able to save your favourite chargers here.",
+  Saved: "Saving favourite chargers is planned for a future release.",
 };
 const card = "rounded-2xl border border-border bg-card p-5 sm:p-6";
 const label = "grid gap-2 text-sm font-medium";
@@ -137,10 +138,10 @@ export default function DriverDashboard({ profile, rename, host, logout, busy, e
   const initials = profile.name.split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase();
   const current = navigation.find(entry => entry.label === page);
 
-  return <div className="min-h-screen bg-background">
-    <header className="border-b border-border">
+  return <div className="driver-shell min-h-screen bg-background">
+    <header className="border-b border-white/10 bg-background/70">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 sm:px-8">
-        <Link to="/" className="mr-auto font-display text-xl font-bold tracking-tight">Vidyut<span className="text-primary">Go</span></Link>
+        <Link to="/" className="mr-auto flex items-center font-display text-xl font-bold tracking-tight"><Zap className="mr-1 size-6 fill-primary text-primary drop-shadow-[0_0_8px_#00ff9980]" />Vidyut<span className="text-primary">Go</span></Link>
         {profile.can_host && <Button size="sm" variant="outline" className="rounded-full" disabled={disabled} onClick={host}>Host view</Button>}
         <button aria-label="Open profile" disabled={disabled} onClick={() => go("Profile")}
           className="grid size-10 place-items-center rounded-full border border-primary/30 bg-primary/10 text-sm font-bold text-primary">{initials}</button>
@@ -150,45 +151,52 @@ export default function DriverDashboard({ profile, rename, host, logout, busy, e
       </div>
     </header>
     <div className="mx-auto grid max-w-7xl gap-8 px-4 pb-28 pt-7 sm:px-8 lg:grid-cols-[190px_minmax(0,1fr)] lg:py-12">
-      <nav aria-label="Driver navigation" className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-background px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:sticky lg:top-8 lg:flex-col lg:justify-start lg:gap-2 lg:self-start lg:border-none lg:p-0">
+      <nav aria-label="Driver navigation" className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-background px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:sticky lg:top-8 lg:flex-col lg:justify-start lg:gap-2 lg:self-start lg:border-none lg:bg-transparent lg:p-0">
         <p className="mb-4 hidden px-4 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground lg:block">Driver menu</p>
         {navigation.map(({ label, Icon }) => <button key={label} disabled={disabled} onClick={() => go(label)}
           aria-current={page === label ? "page" : undefined}
           className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium transition-colors sm:text-xs lg:flex-row lg:gap-3 lg:px-4 lg:py-3 lg:text-sm ${
-            page === label ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-card hover:text-foreground"}`}>
+            page === label ? "bg-gradient-to-r from-primary/20 to-primary/5 text-primary lg:shadow-[inset_3px_0_0_hsl(var(--primary))]" : "text-muted-foreground hover:bg-card hover:text-foreground"}`}>
           <Icon className="size-5" />{label}
         </button>)}
       </nav>
       <main className="min-w-0 space-y-6">
-        <h1 className="break-words text-3xl font-bold sm:text-4xl">
-          {page === "Home" ? <>Welcome, <span className="text-primary">{profile.name}</span></> : page === "Vehicles" ? "My vehicles" : page}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="min-w-0 break-words text-3xl font-bold sm:text-4xl">
+          {page === "Home" ? <>Welcome, <span className="text-primary">{profile.name}</span></> : page === "Vehicles" ? "My vehicles" : page === "Explore" ? "Find a charger" : page}
         </h1>
+        {page === "Home" && <Button className="h-11 rounded-xl px-5 shadow-[0_0_24px_#00ff9526]" onClick={() => go("Explore")}><Compass />Explore chargers<ArrowRight /></Button>}
+        </div>
         {(error || problem) && <p role="alert" className="text-warning">{error || problem}</p>}
         {message && <p role="status" className="text-primary">{message}</p>}
         {pending && <p role="status" className="text-sm text-muted-foreground">Updating dashboard…</p>}
         {failed && !pending && <Button onClick={load}>Retry loading vehicles</Button>}
+        {page === "Explore" && <Suspense fallback={<p role="status">Loading map…</p>}><Discovery /></Suspense>}
         {!failed && page === "Home" && <>
-          <section className="relative isolate overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-[#103a32] via-[#0b2b28] to-[#08171e]">
-            <div className="p-6 sm:p-9 md:w-[55%]">
+          <section className="ev-stage relative isolate grid items-center overflow-hidden rounded-3xl border border-primary/30 md:grid-cols-[43%_57%]">
+            <div className="min-w-0 px-6 pt-6 sm:px-8 md:py-9">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary"><CarFront className="size-5" />{primary ? "Default vehicle" : "Your garage"}</p>
-              <h2 className="mt-5 break-words text-3xl font-bold">{primary?.model ?? "Add your first EV"}</h2>
-              <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-300">{primary
-                ? `${primary.battery} kWh battery · ${primary.connector} preferred`
-                : "Save your vehicle’s battery capacity and preferred charging connector in one place."}</p>
-              <Button className="mt-6 rounded-full px-5" onClick={primary ? () => go("Vehicles") : add}>
+              <h2 className="mt-5 break-words text-4xl font-bold tracking-tight xl:text-5xl">{primary?.model ?? "Add your first EV"}</h2>
+              {primary ? <dl className="mt-6 flex flex-wrap gap-5">
+                <div><dt className="flex items-center gap-2 text-xs text-slate-300"><BatteryCharging className="size-4 text-primary" />Capacity</dt>
+                  <dd className="mt-1 font-display text-xl font-bold">{primary.battery} kWh</dd></div>
+                <div><dt className="flex items-center gap-2 text-xs text-slate-300"><PlugZap className="size-4 text-cyan-300" />Preferred plug</dt>
+                  <dd className="mt-1 font-display text-xl font-bold">{primary.connector}</dd></div>
+              </dl> : <p className="mt-3 text-sm leading-relaxed text-slate-300">Save your battery capacity and preferred connector in your garage.</p>}
+              <Button variant={primary ? "outline" : "default"} className="mt-6 rounded-xl border-primary/40 px-5" onClick={primary ? () => go("Vehicles") : add}>
                 {primary ? "Manage vehicles" : "Add vehicle"}<ArrowRight />
               </Button>
             </div>
-            <img src="/garage.svg" alt="" className="ml-auto w-full max-w-md md:absolute md:bottom-0 md:right-0 md:-z-10 md:w-[50%] md:max-w-none" />
+            <img src="/ev-drive.svg" alt="" width="620" height="320" className="w-full" />
           </section>
-          <h2 className="text-xl font-bold">Charging activity</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {(["Bookings", "Saved"] as const).map(section => {
               const Icon = section === "Bookings" ? CalendarDays : Heart;
-              return <button key={section} onClick={() => go(section)} className={`${card} text-left transition-colors hover:border-primary/50`}>
-                <span className="flex items-center justify-between"><Icon className="text-primary" /><ChevronRight className="size-5 text-muted-foreground" /></span>
-                <span className="mt-5 block font-display text-lg font-bold">{section === "Bookings" ? "Upcoming bookings" : "Saved chargers"}</span>
-                <span className="mt-2 block text-sm text-muted-foreground">{section === "Bookings" ? "Reservations are coming in a future release." : "Saving chargers will open with discovery."}</span>
+              return <button key={section} onClick={() => go(section)} className="flex items-center gap-4 rounded-2xl border bg-card/80 p-4 text-left transition-colors hover:border-primary/50">
+                <Icon className={`size-10 shrink-0 rounded-xl p-2.5 ${section === "Bookings" ? "bg-cyan-400/10 text-cyan-300" : "bg-primary/10 text-primary"}`} />
+                <span className="font-display font-semibold">{section === "Bookings" ? "Upcoming bookings" : "Saved chargers"}
+                  <span className="mt-1 block text-xs font-normal text-muted-foreground">Coming soon</span></span>
+                <ChevronRight className="ml-auto size-5 text-muted-foreground" />
               </button>;
             })}
           </div>

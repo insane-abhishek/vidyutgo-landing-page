@@ -65,11 +65,13 @@ test("Supabase bootstrap and hosted gateway with a local PostgreSQL engine", asy
   assert.match(signup.cookie, /Path=\/api\/gateway;.*HttpOnly; Secure; SameSite=Strict/);
   headers.cookie = signup.cookie.split(";")[0];
   assert.equal((await call("me")).data.name, "Tester");
+  assert.deepEqual((await call("discovery")).data, []);
   const listing = await call("listings", {
     title: "Test unit", city: "Pune", site: "Home", connector: "CCS2", power: 12, price: 9,
   });
   assert.equal(listing.status, 201);
   assert.equal((await call(`listings/${listing.data.id}/submit`, {})).data.status, "pending");
+  assert.equal((await call(`listings/${listing.data.id}/visibility`, { discoverable: true }, "PUT")).status, 404);
   assert.equal((await call("reviews")).status, 403);
   assert.equal((await call("logout", {})).status, 200);
   assert.equal((await call("me")).status, 401);
