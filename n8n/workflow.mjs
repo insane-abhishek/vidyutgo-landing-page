@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 // This function is embedded verbatim in the workflow's JavaScript Code node.
-function classify(message) {
+export function classify(message) {
   if (typeof message !== "string" || !message.trim() || message.length > 500) return "Invalid";
 
   const examples = {
@@ -107,4 +108,6 @@ const workflow = {
   },
 };
 
-writeFileSync(new URL("./vidyutgo.json", import.meta.url), JSON.stringify(workflow, null, 2) + "\n");
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  writeFileSync(new URL("./vidyutgo.json", import.meta.url), JSON.stringify(workflow, null, 2) + "\n");
+}

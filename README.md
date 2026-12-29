@@ -6,6 +6,8 @@ VidyutGo is developing a peer-to-peer EV charging marketplace. The original land
 
 ## Marketplace · Milestone 2B
 
+For a separate non-commercial staging site, see [Vercel + Render + Supabase](HOSTING.md). The commands below remain local. Hosting setup does not migrate accounts or change DNS.
+
 Use Node.js 22.19 and npm. From the repository root, in two terminals:
 
 ```sh

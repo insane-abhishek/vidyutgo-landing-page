@@ -220,7 +220,7 @@ export default function Account() {
         : !profile ? <form className={panel} onSubmit={authenticate}>
           <PlugZap className="mb-5 size-9 text-primary" />
           <h1 className="text-3xl font-bold">{signup ? "Create account" : "Welcome back"}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Local development · Use a test email and a unique test password.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Development preview · Use a test email and a unique test password.</p>
           <fieldset className="mt-6 grid gap-5" disabled={busy}>
             {signup && <label className={field}>Display name<Input name="name" required maxLength={60} autoComplete="nickname" /></label>}
             <label className={field}>Email<Input type="email" name="email" required maxLength={254} autoComplete="email" /></label>

@@ -1,5 +1,6 @@
 import express from "express";
-import { rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
+import { isIP } from "node:net";
 import { parse } from "cookie";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -35,25 +36,45 @@ const listing = z.object({
   price: z.number().min(0).max(999).multipleOf(0.01),
 }).strict();
 const base = "/api/market";
-const cookie = { path: base, httpOnly: true, sameSite: "strict" };
 const reject = (res, status, error) => res.status(status).json({ error });
 
-export function createApp(db) {
+export function createApp(db, hosted) {
+  const cookie = { path: hosted ? "/api/gateway" : base, secure: !!hosted, httpOnly: true, sameSite: "strict" };
+  const origin = hosted?.origin ?? "http://127.0.0.1:8080";
   const app = express();
   app.disable("x-powered-by");
+  app.get("/healthz", (_req, res) => res.json({ ok: true }));
   const api = express.Router();
   app.use(base, api);
   api.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
-    if (req.method !== "GET" && (req.get("Origin") !== "http://127.0.0.1:8080" ||
+    if (hosted && (!hosted.secret || req.get("x-gateway-secret") !== hosted.secret)) {
+      return reject(res, 403, "Gateway required.");
+    }
+    if (req.method !== "GET" && (req.get("Origin") !== origin ||
         !req.is("application/json"))) {
-      return reject(res, 403, "Use the local VidyutGo app.");
+      return reject(res, 403, "Use the VidyutGo app.");
     }
     req.sessionDigest = digest(parse(req.headers.cookie || "").vg_session || "");
     next();
   }, express.json({ limit: "8kb" }));
 
+  // Bound concurrent scrypt memory on small hosting instances.
+  let hashing = false;
+  async function derivePassword(password, salt) {
+    if (hashing) throw Object.assign(new Error("Busy"), { status: 503 });
+    hashing = true;
+    try {
+      return await hash(password, salt);
+    } finally {
+      hashing = false;
+    }
+  }
   api.post(["/signup", "/login"], rateLimit({
+    ...(hosted && { keyGenerator: req => {
+      const ip = req.get("x-client-ip");
+      return isIP(ip ?? "") ? ipKeyGenerator(ip) : "gateway";
+    } }),
     windowMs: 60000, limit: 12, message: { error: "Too many attempts. Try again in a minute." },
   }), async (req, res) => {
     const registering = req.path === "/signup";
@@ -61,7 +82,7 @@ export function createApp(db) {
     let id;
     if (registering) {
       const salt = random();
-      const encoded = `${salt}:${(await hash(data.password, salt)).toString("hex")}`;
+      const encoded = `${salt}:${(await derivePassword(data.password, salt)).toString("hex")}`;
       id = await db.transaction(async tx => {
         const { rows } = await tx.query(
           "INSERT INTO accounts(email,password_hash) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id",
@@ -75,7 +96,7 @@ export function createApp(db) {
     } else {
       const { rows: [account] } = await db.query("SELECT id,password_hash FROM accounts WHERE email=$1", [data.email]);
       const [salt, expected] = account?.password_hash.split(":") ?? [random()];
-      const actual = await hash(data.password, salt);
+      const actual = await derivePassword(data.password, salt);
       if (!account || !timingSafeEqual(actual, Buffer.from(expected, "hex"))) {
         return reject(res, 401, "Incorrect email or password.");
       }
@@ -207,6 +228,7 @@ export function createApp(db) {
     res.json({ ok: true });
   });
   app.use((error, req, res, next) => {
+    if (error.status === 503) return reject(res, 503, "Please retry shortly.");
     if (error instanceof z.ZodError || error.status === 400 || error.status === 413) {
       return reject(res, 400, "Check the fields, lengths and numeric limits.");
     }

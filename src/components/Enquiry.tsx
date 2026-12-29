@@ -45,7 +45,7 @@ export function Enquiry() {
             Ask <span className="text-primary">VidyutGo</span>
           </h2>
           <p className="mt-4 max-w-md text-muted-foreground">
-            Try a sample question and see how our local AI sorts it into Charging, Pricing or Support.
+            Try a sample question and see how our classifier sorts it into Charging, Pricing or Support.
           </p>
         </div>
         <form onSubmit={submit} className="rounded-2xl border border-border bg-card p-6 card-shadow">
@@ -72,7 +72,7 @@ export function Enquiry() {
             <span role="status">{category && <>Category: <strong className="text-primary">{category}</strong></>}</span>
           </div>
           {failed && <p role="alert" className="mt-4 text-sm text-warning">
-            Couldn’t classify your enquiry. Check the local n8n workflow and try again.
+            Couldn’t classify your enquiry. Please try again.
           </p>}
         </form>
       </div>
